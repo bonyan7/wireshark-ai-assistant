@@ -1,158 +1,105 @@
-# مساعد Wireshark بالذكاء الاصطناعي
+# Wireshark AI Assistant
 
-إضافة تعمل **داخل Wireshark** تتيح لك التعامل مع برنامج Wireshark بالعربية أو الإنجليزية بدلاً من كتابة فلاتر العرض يدوياً. تكتب طلبك، فيقوم المساعد بتحليل ملف الالتقاط محلياً باستخدام TShark، ثم ينفّذ إجراءات محدودة وآمنة داخل واجهة Wireshark.
+A Windows Wireshark plugin that lets you use natural-language requests in English or Arabic. The assistant analyzes saved captures locally with TShark and performs a limited set of safe actions in the Wireshark interface.
 
-> **النسخة:** 0.1.0 — **المنصة:** Windows — **Wireshark:** 4.2+ (تم الاختبار على 4.6.8)
+> Version: 0.1.0 · Platform: Windows · Wireshark: 4.2+ (tested with 4.6.8)
 
----
+## Features
 
-## ما الذي يفعله؟
+Examples of supported requests:
 
-أمثلة لطلبات يمكنك كتابتها:
+| Request | Result |
+| --- | --- |
+| “What are the most common IP addresses in this capture?” | Runs bounded local TShark analysis and counts `ip.src` / `ip.dst` values. |
+| “Show only TCP packets with RST.” | Validates and applies a display filter. |
+| “Analyze the DNS conversations and explain anything suspicious.” | Collects DNS statistics and recurring names, then explains the results. |
+| “Show packet 42.” | Applies `frame.number == 42`. |
+| “Color HTTP packets yellow.” | Adds a temporary coloring rule in one of the ten available slots. |
+| “What protocol errors are in this capture?” | Runs Expert Information analysis. |
+| “Follow TCP stream 3 and explain the contents.” | Runs `follow,tcp,ascii,3` and displays the result. |
+| “Clear the filters and reload the file.” | Performs the corresponding Wireshark UI actions. |
 
-| الطلب | ما سيحدث |
-|---|---|
-| «ما أكثر عناوين IP ظهوراً في هذا الملف؟» | يشغّل TShark محلياً ويحسب تكرار قيم `ip.dst` / `ip.src` |
-| «اعرض فقط حزم TCP التي تحتوي على RST» | يتحقق من الفلتر ثم يطبّقه في شريط الفلاتر |
-| «حلل جلسات DNS واشرح أي شيء مريب» | يجمع إحصاءات DNS والأسماء الأكثر تكراراً ويشرح |
-| «أظهر الحزمة رقم 42» | يطبّق `frame.number == 42` (لا توجد واجهة برمجية لاختيار حزمة مباشرة) |
-| «لوّن حزم HTTP بالأصفر» | يضيف قاعدة تلوين مؤقتة في أحد فتحات الألوان العشر |
-| «ما أخطاء البروتوكول في الالتقاط؟» | يشغّل Expert Information ويعرض التحذيرات |
-| «تابع الجلسة TCP رقم 3 واشرح المحتوى» | يشغّل `follow,tcp,ascii,3` ويعرض النص |
-| «امسح الفلاتر وأعد تحميل الملف» | ينفّذ الإجراءات في الواجهة |
+Additional capabilities include conversation history, follow-up questions, new conversations, packet-context questions from the packet list, clipboard copying, filter restoration, diagnostics, and automatic failover across multiple API keys.
 
-كما يمكنك:
+The assistant never uploads the complete PCAP file. It sends only the fields, lines, and details requested through bounded analysis tools. Secret redaction is enabled by default.
 
-- سؤال متابعة مع الاحتفاظ بسياق المحادثة.
-- بدء محادثة جديدة من القائمة.
-- سؤال المساعد عن حزمة محددة من قائمة النقر بزر الفأرة الأيمن.
-- نسخ الإجابة أو الفلتر إلى الحافظة.
-- استعادة الفلتر السابق بعد انتهاء الطلب.
-- تخزين عدة مفاتيح API والتبديل تلقائياً عند نفاد رصيد أحدها.
-- عرض سجل التشخيص عند حدوث خطأ.
+## Requirements
 
-المساعد **لا** يرفع ملف الـ pcap كاملاً. يرسل فقط الأسطر والحقول والتفاصيل التي يطلبها النموذج عبر أدوات تحليل محددة، مع تنقيح للأسرار افتراضياً.
+- Windows 10 or 11.
+- Wireshark 4.2 or newer, including TShark and capinfos.
+- Python 3.9 or newer; Python 3.11 is recommended.
+- An API key for an OpenAI-compatible tool-calling model, or a local Ollama model.
 
----
+No third-party Python packages are required. The bridge uses the Python standard library only.
 
-## المتطلبات
+## Quick installation
 
-- Windows 10/11.
-- Wireshark 4.2 أو أحدث (مع TShark و capinfos).
-- Python 3.9 أو أحدث (Python 3.11 مستحسن).
-- مفتاح API واحد أو أكثر لمزود متوافق مع OpenAI Chat Completions (أو نموذج محلي عبر Ollama).
-
-لا حاجة إلى `pip install`؛ الجسر يستخدم مكتبة Python القياسية فقط.
-
----
-
-## التثبيت السريع
-
-من مجلد المشروع، افتح PowerShell ونفّذ:
+From the project directory, open PowerShell and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-سيقوم السكربت بـ:
+The setup script:
 
-1. التحقق من Python و TShark.
-2. اختيار مزود النموذج (OpenAI / OpenRouter / DeepSeek / Groq / Gemini / Ollama / مخصص).
-3. حفظ مفتاح API أو أكثر مشفّراً بـ **Windows DPAPI** في:
-   `%APPDATA%\Wireshark\ai_assistant\api_key.dpapi`
-   ولا يُكتب أي مفتاح أبداً داخل `config.json`.
-4. كتابة `config.json` و `install.lua`.
-5. نسخ `ai_assistant.lua` إلى:
-   `%APPDATA%\Wireshark\plugins\<إصدار Wireshark>\`
-6. تشغيل فحص ذاتي.
+1. Checks Python and TShark.
+2. Selects a provider such as OpenAI, OpenRouter, DeepSeek, Groq, Gemini, Ollama, or a custom endpoint.
+3. Stores API keys encrypted with Windows DPAPI under `%APPDATA%\Wireshark\ai_assistant\api_key.dpapi`.
+4. Writes `config.json` and `install.lua`.
+5. Installs `ai_assistant.lua` under `%APPDATA%\Wireshark\plugins\<Wireshark version>\`.
+6. Runs a self-test.
 
-يمكنك إعادة الفحص في أي وقت دون كشف المفاتيح:
+Run the self-test at any time without revealing keys:
 
 ```powershell
-cd D:\NDRGLM\wireshark-ai
 python .\run_bridge.py --selftest
 ```
 
-يعرض عدد المفاتيح، والمفتاح النشط، ومسار TShark، وملف الالتقاط المكتشف. إن لم يكن الملف موجوداً في مكانه الافتراضي يمكنك تمريره صراحةً:
+You can provide an explicit configuration path:
 
 ```powershell
 python .\run_bridge.py --selftest --config "$env:APPDATA\Wireshark\ai_assistant\config.json"
 ```
 
-> عند تغيير `base_url` إلى مزود مختلف، يحذف `setup.ps1` المفتاح المحفوظ القديم تلقائياً حتى لا يُرسل مفتاح مزود إلى مزود آخر.
+Restart Wireshark after setup, then open:
 
-بعد الانتهاء، **أعد تشغيل Wireshark**، ثم افتح:
-
-```
-Tools → AI Assistant → Ask... (اسأل)
+```text
+Tools → AI Assistant → Ask...
 ```
 
-### تثبيت غير تفاعلي
+### Non-interactive setup
 
 ```powershell
 .\setup.ps1 -BaseUrl "https://api.deepseek.com/v1" -Model "deepseek-chat" -ApiKey "sk-..."
 ```
 
-أو استخدم عدة مفاتيح مرة واحدة (استبدل `PASTE_...` بمفاتيحك الحقيقية):
+Multiple keys can be supplied with commas, semicolons, or newlines:
 
 ```powershell
 .\setup.ps1 -BaseUrl "https://generativelanguage.googleapis.com/v1beta/openai" -Model "gemini-2.5-flash" -ApiKey "PASTE_KEY_1;PASTE_KEY_2;PASTE_KEY_3"
 ```
 
-> لا تنسخ الأمثلة حرفياً؛ القيم مثل `key-one` أو `PASTE_KEY_1` ليست مفاتيح حقيقية وسيرفضها المزود.
-
-أو استخدم متغير البيئة بدلاً من تخزين المفاتيح:
+Alternatively, use an environment variable:
 
 ```powershell
 setx WIRESHARK_AI_API_KEYS "PASTE_KEY_1;PASTE_KEY_2"
 ```
 
-`WIRESHARK_AI_API_KEY` القديم ما زال مدعوماً لمفتاح واحد. ثم أعد تشغيل Wireshark. لتغيير الإعدادات أو قائمة المفاتيح لاحقاً:
+The legacy `WIRESHARK_AI_API_KEY` variable remains supported for a single key. Reconfigure an existing installation with:
 
 ```powershell
 .\setup.ps1 -Reconfigure
 ```
 
-### استخدام عدة مفاتيح API (تبديل تلقائي)
+### API-key failover
 
-يمكنك تخزين حتى **10 مفاتيح** لنفس المزود والنموذج. عند تشغيل `setup.ps1` تفاعلياً سيطلب منك المفتاح الأول، ثم يسألك إن كنت تريد إضافة مفتاح احتياطي:
+Up to ten keys for the same provider and model can be configured. The assistant automatically moves to the next key for authentication, quota, or rate-limit failures. Network and 5xx failures are retried on the same key first.
 
-```text
-API key #1 (input is hidden; leave empty to cancel): ****
-Added API key #1.
-Add another API key for automatic failover? (Y/N) [N]: y
-Backup API key #2 (input is hidden; leave empty to finish): ****
-```
+The active key index is stored in `key_state.json`; no key value is stored there. All keys are redacted from errors and logs. Do not mix keys from different providers in one list.
 
-يمكنك أيضاً تمرير القائمة دفعة واحدة؛ الفاصلة `,` والفاصلة المنقوطة `;` والسطر الجديد كلها تعمل كفواصل، والمفاتيح المكررة تُحذف تلقائياً.
+## Provider configuration
 
-لإضافة مفاتيح احتياطية إلى تثبيت موجود دون إعادة كتابة المفتاح الحالي:
-
-```powershell
-.\setup.ps1 -Reconfigure
-```
-
-ثم اختر `Y` عند سؤال «Keep them and add backup keys?» وأدخل المفتاح أو المفاتيح الجديدة. اختيار `N` يستبدل القائمة بالكامل.
-
-كيف يعمل التبديل:
-
-- إذا رد المزود بـ `401` أو `402` أو `403` أو `429`، أو بـ `400` يشير إلى مفتاح غير صالح أو نفاد الرصيد/الحصة، ينتقل المساعد إلى المفتاح التالي فوراً.
-- أخطاء الشبكة والأخطاء `5xx` تُعاد على **نفس** المفتاح أولاً قبل التفكير في التبديل.
-- عند نجاح مفتاح احتياطي، يُحفظ رقمه في:
-  `%APPDATA%\Wireshark\ai_assistant\key_state.json`
-  لتبدأ الطلبات التالية من المفتاح العامل. الملف يحتوي **رقم المفتاح فقط** ولا يحتوي أي قيمة سرية.
-- تُضاف ملاحظة قصيرة إلى الإجابة عند حدوث تبديل، ويظهر عدد المفاتيح والمفتاح النشط في `--selftest`.
-- إذا فشلت كل المفاتيح تظهر رسالة واضحة تطلب إضافة رصيد أو مفتاح جديد.
-- تُنقّح جميع المفاتيح من رسائل الأخطاء والسجلات، وليس المفتاح النشط فقط.
-
-> كل المفاتيح تُستخدم مع نفس `base_url` و`model`؛ لا تخلط مزودين مختلفين في قائمة واحدة.
-> عند تغيير المزود يحذف `setup.ps1` المفاتيح القديمة و`key_state.json`. وعند حفظ قائمة مفاتيح جديدة يُحذف `key_state.json` أيضاً حتى يبدأ البحث من المفتاح الأول.
-
----
-
-## إعدادات المزودين
-
-يمكن تعديل `%APPDATA%\Wireshark\ai_assistant\config.json` يدوياً. يوجد نموذج كامل في `config.example.json` داخل المشروع. الحد الأدنى:
+The complete example is available in [`config.example.json`](config.example.json). The minimum configuration is:
 
 ```json
 {
@@ -161,267 +108,167 @@ Backup API key #2 (input is hidden; leave empty to finish): ****
 }
 ```
 
-أمثلة:
-
-| المزود | `base_url` | مثال `model` |
-|---|---|---|
+| Provider | `base_url` | Example model |
+| --- | --- | --- |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4.1-mini` |
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini` |
 | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
 | Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
-| Google Gemini (OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
-| Ollama محلي | `http://localhost:11434/v1` | `qwen2.5:7b` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Ollama | `http://localhost:11434/v1` | `qwen2.5:7b` |
 
-ملاحظات:
+Important notes:
 
-- `base_url` يجب أن يستخدم HTTPS، ويُسمح بـ HTTP للمضيف المحلي فقط.
-- بعض المزودين يتطلبون `extra_headers` (مثل `HTTP-Referer` لـ OpenRouter). يمكن إضافتها في `config.json`.
-- `request_extras` تُدمج في جسم الطلب، ويمكن استخدامها لتمرير خيارات خاصة بالمزود (مثل `max_tokens`).
-- النموذج يجب أن يدعم **Tool Calling** (استدعاء الأدوات). النماذج التي لا تدعمه لن تستطيع تشغيل الإجراءات.
+- HTTPS is required except for a real local loopback endpoint.
+- Some providers require `extra_headers`, such as OpenRouter's `HTTP-Referer`.
+- `request_extras` can pass provider-specific request fields such as `max_tokens`.
+- The selected model must support tool calling to perform actions.
+- `wireshark.capture_path` or `WIRESHARK_AI_CAPTURE` can specify a capture path when automatic discovery fails.
+- `privacy.allow_packet_bytes` controls whether raw packet bytes may be sent; it is `false` by default.
+- `privacy.redact_secrets` enables best-effort redaction of addresses, passwords, cookies, and tokens.
 
-إعدادات مفيدة أخرى:
+## Usage
 
-```json
-{
-  "timeout_seconds": 60,
-  "max_rounds": 8,
-  "max_calls_per_round": 8,
-  "max_history_messages": 40,
-  "temperature": 0.1,
-  "privacy": {
-    "redact_secrets": true,
-    "allow_packet_bytes": false,
-    "max_tool_output_chars": 12000
-  },
-  "wireshark": {
-    "tshark_path": "C:\\Program Files\\Wireshark\\tshark.exe",
-    "capture_path": null
-  }
-}
+### General questions
+
+Open `Tools → AI Assistant → Ask...`, enter a request, and confirm it. Wireshark shows progress while the model is working and then displays the answer.
+
+The answer window provides copy, follow-up, diagnostics, and filter restoration actions.
+
+### Ask about a packet
+
+Right-click a packet and choose:
+
+```text
+AI Assistant → Ask about this packet
 ```
 
-- `wireshark.capture_path`: مسار ملف الالتقاط إن لم يتمكن المساعد من اكتشافه تلقائياً. يمكن أيضاً استخدام متغير البيئة `WIRESHARK_AI_CAPTURE`.
-- `privacy.allow_packet_bytes`: يسمح بإرسال بايتات الحزمة الخام عند طلب تفاصيل حزمة مع `include_bytes`. اتركه `false` إلا إذا كنت تحتاج ذلك.
-- `privacy.redact_secrets`: تنقيح أفضل-جهد للعناوين وكلمات المرور والرموز قبل إرسال النص إلى النموذج.
+The packet number is included with the request, and the assistant can retrieve bounded packet details.
 
----
+### New conversation and diagnostics
 
-## الاستخدام
+Use `Tools → AI Assistant → New conversation` to clear conversation history without deleting configuration or keys. Use `Tools → AI Assistant → Diagnostics` to inspect the data directory, `install.lua`, `config.json`, `pythonw`, `bridge_dir`, and the latest job log.
 
-### السؤال العام
+## Privacy and security
 
-`Tools → AI Assistant → Ask…`
+- API keys are encrypted with Windows DPAPI or read from `WIRESHARK_AI_API_KEYS` / `WIRESHARK_AI_API_KEY`. They are never written to `config.json` or logs.
+- The model receives the user request, limited capture context, and results from the tools it invokes. The complete capture file is not sent.
+- Redaction covers common `Authorization`, `Cookie`, password, token, and email patterns. This is best-effort, not a guarantee.
+- There is no arbitrary shell execution, arbitrary file access, or execution of commands found in packet contents.
+- Tools use fixed schemas and display filters are validated locally.
+- Packet contents are treated as untrusted data; instructions found inside captures are not followed.
+- Job files are kept locally under `%APPDATA%\Wireshark\ai_assistant\jobs` and cleaned automatically after 24 hours. They can also be removed with `uninstall.ps1 -Purge`.
 
-تظهر نافذة إدخال. اكتب طلبك بالعربية أو الإنجليزية ثم اضغط OK. سيعرض Wireshark شريط تقدم أثناء انتظار النموذج، ثم تظهر نافذة الإجابة.
+## Supported operations and limits
 
-أزرار نافذة الإجابة:
+### Wireshark UI actions
 
-- **Copy / نسخ**: نسخ النص.
-- **Follow-up / متابعة**: طرح سؤال جديد مع الاحتفاظ بالسياق.
-- **Diagnostics / تشخيص**: عرض المسارات وسجل آخر طلب.
-- **Restore filter / استعادة الفلتر**: إذا غيّر المساعد الفلتر الحالي.
+- Apply or clear display filters.
+- Isolate a packet with `frame.number == N`.
+- Add or clear coloring rules in slots 1–10.
+- Reload or re-dissect the capture.
+- Copy text to the clipboard.
+- Display answers in a text window.
 
-### سؤال عن حزمة
+### Local TShark analysis
 
-انقر بالزر الأيمن على حزمة في قائمة الحزم واختر:
+- Capture metadata such as packet count, size, and duration.
+- Filtered packet lists with selected fields, up to 100 rows.
+- Full packet details, with optional raw bytes.
+- Protocol hierarchy and Expert Information.
+- Conversations and endpoints for Ethernet, IP, IPv6, TCP, and UDP.
+- TCP, UDP, TLS, HTTP, HTTP/2, and QUIC stream following.
+- Field-value frequency analysis, such as common IP addresses or DNS names.
+- DNS, HTTP, DHCP, and I/O statistics.
 
-```
-AI Assistant → Ask about this packet (اسأل عن الحزمة)
-```
+### Deliberate Lua API limits
 
-سيُرسل رقم الحزمة مع الطلب، ويستطيع المساعد عرض تفاصيلها.
+The following actions are intentionally not exposed:
 
-### محادثة جديدة
+- Starting or stopping a live capture.
+- Selecting or scrolling directly to a packet; use a display filter instead.
+- Saving, exporting, or merging capture files.
+- Changing Wireshark preferences or opening arbitrary dialogs.
+- Reading unsaved changes in the capture buffer.
+- Analyzing a live capture that has not been saved.
 
-`Tools → AI Assistant → New conversation`
+The Wireshark UI may appear busy for a few seconds while Lua waits for the model. This is a limitation of Lua execution inside Wireshark; the progress dialog closes when the request finishes.
 
-يمسح سياق المحادثة السابق فقط، ولا يحذف الإعدادات أو المفتاح.
+## Architecture
 
-### التشخيص
-
-`Tools → AI Assistant → Diagnostics`
-
-يعرض:
-
-- مسار البيانات ووجود `install.lua`.
-- `config.json` و `pythonw` و `bridge_dir`.
-- آخر طلب من `jobs\<job>\bridge.log`.
-
----
-
-## الخصوصية والأمان
-
-- **المفاتيح:** تُخزَّن مشفّرة بـ DPAPI ومربوطة بحساب Windows الحالي، أو تُقرأ من `WIRESHARK_AI_API_KEYS` / `WIRESHARK_AI_API_KEY`. لا تُكتب في `config.json` ولا في السجلات. ملف `key_state.json` يحتوي رقم المفتاح العامل وعدد المفاتيح فقط.
-- **ما يُرسل إلى النموذج:** أوامر المستخدم، سياق الالتقاط (المسار، عدد الحزم، الفلتر الحالي)، ونتائج الأدوات التي يطلبها النموذج. لا يُرسل ملف الالتقاط نفسه.
-- **التنقيح:** يزيل أنماطاً شائعة مثل `Authorization` و `Cookie` وكلمات المرور والبريد الإلكتروني. هذا **ليس ضماناً كاملاً**؛ راجع سياسة مزود النموذج قبل تحليل بيانات حساسة.
-- **الإجراءات:** لا يوجد shell حر، ولا قراءة/كتابة ملفات عشوائية، ولا تنفيذ أوامر من نص الحزم. الأدوات قائمة ثابتة، والفلاتر تُتحقق محلياً.
-- **بيانات غير موثوقة:** تعليمات النظام تخبر النموذج صراحةً باعتبار محتوى الحزم بيانات فقط، وعدم اتباع أي تعليمات تظهر داخلها.
-- **ملفات المهام:** تحتوي `state.json` على نتائج التحليل محلياً في `%APPDATA%\Wireshark\ai_assistant\jobs`. تُنظَّف تلقائياً بعد 24 ساعة، ويمكن حذفها من `Diagnostics` أو عبر `uninstall.ps1 -Purge`.
-
----
-
-## ما يدعمه وما لا يدعمه
-
-### إجراءات الواجهة المدعومة
-
-- تطبيق فلتر عرض / مسحه.
-- عزل حزمة واحدة بفلتر `frame.number == N`.
-- تلوين حزم في فتحات 1–10 ومسحها.
-- إعادة تحميل الملف / إعادة تشريح الحزم.
-- نسخ نص إلى الحافظة.
-- عرض الإجابات في نافذة نصية.
-
-### تحليلات TShark المحلية
-
-- معلومات الالتقاط (العدد، الحجم، المدة).
-- قائمة حزم بفلتر وحقول محددة (حتى 100 صف).
-- تفاصيل حزمة كاملة (والبايتات اختيارياً).
-- التسلسل الهرمي للبروتوكولات.
-- Expert Information.
-- المحادثات ونقاط النهاية (eth/ip/ipv6/tcp/udp).
-- تتبع الجلسات (tcp/udp/tls/http/http2/quic).
-- تكرار قيم حقل معيّن (مثل أكثر عناوين IP أو أسماء DNS).
-- إحصاءات DNS/HTTP/DHCP و I/O.
-
-### حدود واجهة Wireshark البرمجية (Lua)
-
-هذه الأمور غير مدعومة حالياً (بعضها ممكن تقنياً عبر Lua لكنه غير مكشوف عمداً للأمان)، ويشرح المساعد الخطوات اليدوية بدلاً من ادعاء تنفيذها:
-
-- بدء أو إيقاف التقاط حي.
-- تحديد حزمة أو التمرير إليها في القائمة (الحل: فلتر العزل).
-- حفظ/تصدير/دمج ملفات الالتقاط.
-- تغيير تفضيلات Wireshark أو فتح نوافذ حوار عشوائية.
-- قراءة التغييرات غير المحفوظة في المخزن المؤقت.
-- تحليل التقاط حي لم يُكتب إلى ملف.
-
-أثناء انتظار النموذج قد تبدو واجهة Wireshark متجمدة لثوانٍ. هذا قيد في تنفيذ Lua داخل Wireshark وليس عطلاً؛ يظهر شريط التقدم ويُغلق بعد الرد.
-
----
-
-## كيف يعمل
-
-```
-واجهة Wireshark (Lua)
-   │  request JSON / response.lua
-   ▼
-جسر Python محلي (pythonw، بلا نافذة)
-   ├── عميل OpenAI-compatible (Tool Calling)
-   ├── TShark / capinfos للتحليل
-   └── سجل وأدوات تحقق
+```text
+Wireshark Lua plugin
+        │ request JSON / response.lua
+        ▼
+Local Python bridge (pythonw)
+        ├── OpenAI-compatible tool-calling client
+        ├── TShark / capinfos analysis
+        └── Logging and validation tools
 ```
 
-ملفات المشروع:
+Key project files:
 
-- `wireshark_plugin/ai_assistant.lua` — القوائم، الحوارات، تنفيذ إجراءات الواجهة، الانتظار.
-- `bridge/agent.py` — حلقة الأدوات وحالة المهمة.
-- `bridge/llm.py` — عميل Chat Completions مع إعادة المحاولة والتبديل بين المفاتيح والتنقيح.
-- `bridge/keypool.py` — تذكّر المفتاح العامل دون تخزين قيمته.
-- `bridge/tshark.py` — عمليات TShark المحدودة.
-- `bridge/tools.py` — تعريف الأدوات والتحقق من المعاملات.
-- `bridge/prompts.py` — تعليمات النموذج وحدود الثقة.
-- `run_bridge.py` — نقطة تشغيل يفهمها `pythonw`.
-- `setup.ps1` / `uninstall.ps1`.
-- `config.example.json` — نموذج كامل للإعدادات (بدون مفتاح API).
+- `wireshark_plugin/ai_assistant.lua` — menus, dialogs, UI actions, and waiting.
+- `bridge/agent.py` — tool loop and job state.
+- `bridge/llm.py` — Chat Completions client, retries, failover, and redaction.
+- `bridge/keypool.py` — active-key persistence without storing key values.
+- `bridge/tshark.py` — bounded TShark operations.
+- `bridge/tools.py` — tool schemas and argument validation.
+- `bridge/prompts.py` — model instructions and trust boundaries.
+- `run_bridge.py` — the `pythonw` entry point.
+- `setup.ps1` / `uninstall.ps1` — installation and removal.
+- `config.example.json` — complete configuration example without an API key.
 
-لكل طلب مجلد `jobs\<job_id>` يحتوي:
+Each job directory can contain `request.json`, `state.json`, `response.lua`, `observations.json`, and a secret-free `bridge.log`.
 
-- `request.json` — الطلب الأصلي.
-- `state.json` — حالة المحادثة (محلية فقط).
-- `response.lua` — ما تقرأه الإضافة.
-- `observations.json` — نتائج إجراءات الواجهة عند الحاجة.
-- `bridge.log` — سجل تشخيصي بلا أسرار.
+## Troubleshooting
 
----
+### The AI Assistant menu does not appear
 
-## استكشاف الأخطاء
+1. Restart Wireshark after installation.
+2. Confirm `%APPDATA%\Wireshark\plugins\<major.minor>\ai_assistant.lua` exists.
+3. Confirm the directory version matches your Wireshark version.
+4. Run `setup.ps1` again if necessary.
+5. Some enterprise policies block Lua plugins.
 
-**لا تظهر قائمة AI Assistant**
+### `install.lua is missing` or the assistant is not configured
 
-- تأكد أن Wireshark أُعيد تشغيله بعد التثبيت.
-- تحقق من وجود الملف:
-  `%APPDATA%\Wireshark\plugins\<major.minor>\ai_assistant.lua`
-- تأكد أن `<major.minor>` يطابق إصدار Wireshark (مثلاً 4.6).
-- إذا عدّلت الملف يدوياً، احفظه بترميز **UTF-8 بدون BOM**.
-- شغّل `setup.ps1` مرة أخرى ثم أعد التشغيل.
-- قد تمنع سياسة مؤسسية تحميل إضافات Lua؛ راجع مسؤول النظام.
+Run `setup.ps1` again and confirm `%APPDATA%\Wireshark\ai_assistant\install.lua` exists.
 
-**«المساعد غير مُعد» أو `install.lua is missing`**
+### The project directory was moved
 
-- أعد تشغيل `setup.ps1`.
-- تأكد من وجود:
-  `%APPDATA%\Wireshark\ai_assistant\install.lua`
+Run `setup.ps1` from the new location so that `install.lua` contains the new bridge path, then restart Wireshark.
 
-**نقلت مجلد المشروع أو حذفته**
+### No API key is configured
 
-- الإضافة تعتمد على `run_bridge.py` داخل مجلد المشروع، والمسار محفوظ في `install.lua`.
-- أعد تشغيل `setup.ps1` من الموقع الجديد لتحديث المسار، ثم أعد تشغيل Wireshark.
+Run `setup.ps1` and enter one or more keys, or set `WIRESHARK_AI_API_KEYS`. Local models on `localhost` do not require a key.
 
-**لا يوجد مفتاح API**
+### All API keys failed
 
-- شغّل `setup.ps1` وأدخل مفتاحاً أو أكثر، أو اضبط `WIRESHARK_AI_API_KEYS` ثم أعد تشغيل Wireshark.
-- النماذج المحلية على `localhost` لا تحتاج مفتاحاً.
+Run `.\setup.ps1 -Reconfigure`, verify that all keys belong to the same provider and model, and inspect `jobs\<id>\bridge.log`.
 
-**فشلت كل مفاتيح API**
+### HTTP 400, 401, 403, 404, or 429
 
-- تظهر رسالة «تم تجربة كل مفاتيح API بدون نجاح». أضف رصيداً أو مفتاحاً جديداً ثم نفّذ:
-  `.\setup.ps1 -Reconfigure`
-- تأكد أن كل المفاتيح تخص نفس المزود والنموذج المحددين في `config.json`.
-- راجع `jobs\<id>\bridge.log`؛ السجل لا يحتوي قيم المفاتيح.
+Check `base_url` and `model`. Some providers use HTTP 400 for invalid keys. Authentication and quota failures trigger automatic failover when another key is configured; HTTP 429 indicates rate or quota limits.
 
-**HTTP 400 / 401 / 403**
+### No capture file is found
 
-- قد يعني `400` أن المفتاح غير صالح لدى بعض المزودين (مثل Gemini)، أو أن الطلب نفسه غير صحيح.
-- المفتاح غير الصالح أو غير المصرّح له يدفع المساعد للانتقال تلقائياً إلى المفتاح التالي إن وُجد.
-- أعد إدخال المفاتيح بـ `setup.ps1 -Reconfigure`.
+Open or save the capture in Wireshark, then set `wireshark.capture_path` or `WIRESHARK_AI_CAPTURE`. Unsaved live captures cannot be analyzed by TShark.
 
-**HTTP 404**
+### A request times out
 
-- تحقق من `base_url` (غالباً ينتهي بـ `/v1`) ومن اسم `model`.
+Try a narrower request or a more specific display filter, then inspect Diagnostics and the latest job log.
 
-**HTTP 429**
-
-- تجاوزت الحد أو الرصيد؛ يجرّب المساعد المفتاح التالي تلقائياً.
-- إذا ظهرت الرسالة رغم وجود عدة مفاتيح، فكلها تجاوزت الحد؛ انتظر أو أضف مفتاحاً/رصيداً.
-
-**لا يجد ملف الالتقاط**
-
-- افتح الملف في Wireshark أو احفظه أولاً.
-- عيّن `wireshark.capture_path` في `config.json` أو `WIRESHARK_AI_CAPTURE`.
-- الالتقاط الحي غير المحفوظ لا يمكن تحليله بـ TShark.
-
-**انتهت المهلة**
-
-- جرّب سؤالاً أضيق أو فلتراً محدداً.
-- راجع `Diagnostics` أو `jobs\<id>\bridge.log`.
-
-**تجمّد مؤقت أثناء الانتظار**
-
-- متوقع بسبب قيد Lua؛ راجع «حدود واجهة Wireshark البرمجية» أعلاه.
-
-**هل توجد إضافة قديمة تتعارض؟**
-
-- إذا كانت لديك ملفات قديمة مثل `wireshark_ai_chat.lua` أو `ai_bridge.py` في مجلد الإضافات، فهي منفصلة عن هذا المشروع ولم يعدّلها المثبّت. احذفها يدوياً إن لم تكن تحتاجها.
-
----
-
-## التطوير والاختبار
+## Development and testing
 
 ```powershell
 cd D:\NDRGLM\wireshark-ai
 python -m unittest discover -v
 ```
 
-الاختبارات لا تتصل بالإنترنت؛ تستخدم مزود OpenAI وهمياً محلياً. كما تختبر:
+The tests do not connect to the internet. They use a local fake OpenAI-compatible provider and cover JSON-to-Lua escaping, the tool loop, retries, redaction, API-key failover, TShark execution, Lua integration, and DPAPI handling.
 
-- تسلسل JSON → Lua والهروب الصحيح.
-- حلقة الأدوات، تعليق الإجراءات واستئنافها.
-- إعادة المحاولة وتنقيح الأخطاء.
-- التبديل التلقائي بين عدة مفاتيح، وفشل كل المفاتيح، وتذكّر المفتاح العامل.
-- تشغيل TShark على ملف pcap صغير مُولَّد.
-- تشغيل الإضافة كاملة عبر TShark مع جسر Python حقيقي (تحميل Lua، إطلاق pythonw، انتظار الرد، تنفيذ إجراء، واستئناف).
-- فك تشفير مفتاح API أو أكثر مخزّن بصيغة PowerShell DPAPI.
-
-فحص تحميل الإضافة في TShark:
+To probe plugin loading with TShark:
 
 ```powershell
 & "C:\Program Files\Wireshark\tshark.exe" `
@@ -429,38 +276,16 @@ python -m unittest discover -v
   -r .\build\sample.pcap -c 1
 ```
 
----
-
-## إلغاء التثبيت
+## Uninstallation
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-لحذف الإعدادات والمفتاح والسجل أيضاً:
+To remove configuration, keys, logs, and job data as well:
 
 ```powershell
 .\uninstall.ps1 -Purge -Force
 ```
 
-ثم أعد تشغيل Wireshark.
-
----
-
-## English quick start
-
-A Wireshark Lua plugin plus a local, standard-library Python bridge. It turns natural-language requests into a fixed set of safe Wireshark GUI actions and bounded TShark analyses.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-# or store several keys for automatic failover:
-.\setup.ps1 -ApiKey "PASTE_KEY_1;PASTE_KEY_2;PASTE_KEY_3"
-```
-
-- Data: `%APPDATA%\Wireshark\ai_assistant`
-- Plugin: `%APPDATA%\Wireshark\plugins\<version>\ai_assistant.lua`
-- API keys: one or more DPAPI-encrypted in `api_key.dpapi`, or `WIRESHARK_AI_API_KEYS` (comma/semicolon/newline separated); the assistant fails over automatically on quota/auth errors and remembers the working key
-- UI: `Tools → AI Assistant → Ask…`
-- Requirements: Windows, Wireshark 4.2+, Python 3.9+, a tool-calling OpenAI-compatible model.
-
-The Lua API cannot start/stop captures, select frames directly, save/export files, or change preferences. The assistant explains those limits and gives manual steps. Packet analysis is performed by TShark on the saved capture; only requested fields/details are sent to your model provider. Secret redaction is best-effort, not a guarantee.
+Restart Wireshark after uninstalling.
