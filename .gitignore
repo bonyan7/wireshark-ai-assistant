@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Local secrets and runtime data (never commit these)
+api_key.dpapi
+key_state.json
+config.json
+session.json
+install.lua
+last_job.txt
+plugin.log
+*.log
+jobs/
+inbox-*.json
+
+# Generated / temporary files
+build/*
+*.pcapng
+*.pcap
+!build/sample.pcap
+*.tmp
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
